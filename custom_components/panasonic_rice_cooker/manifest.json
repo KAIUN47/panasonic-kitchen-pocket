@@ -1,14 +1,14 @@
 {
+  "domain": "panasonic_rice_cooker",
+  "name": "Panasonic Rice Cooker (KitchenPocket)",
   "codeowners": [
     "@KAIUN47"
   ],
   "config_flow": true,
   "dependencies": [],
   "documentation": "https://github.com/KAIUN47/panasonic-kitchen-pocket",
-  "domain": "panasonic_rice_cooker",
   "integration_type": "device",
   "iot_class": "cloud_polling",
   "issue_tracker": "https://github.com/KAIUN47/panasonic-kitchen-pocket/issues",
-  "name": "Panasonic Rice Cooker (KitchenPocket)",
   "version": "3.5.0"
 }
