@@ -1,0 +1,173 @@
+cook_reservation:
+  name: 创建预约炊饭
+  description: 按预设或自定义参数创建预约（不会立即开煮）。只给 favorite_no 时自动套用该预设的煮法/米量/水量。
+  fields:
+    reservation_time:
+      name: 完成时刻
+      description: 形如 "08:30"，10 分钟步进
+      required: true
+      example: 08:30
+    favorite_no:
+      name: 预设号
+      example: 3
+    rice_type_id:
+      name: 米种 ID
+    how_to_cook_id:
+      name: 煮法 ID
+    volume:
+      name: 米量（合）
+      example: 0.25
+    water_volume:
+      name: 水量调整
+    registration:
+      name: 登记到预设
+    appliance_id:
+      name: 电饭锅 ID（多台时指定）
+      description: 目标电饭锅的 appliance_id；只有一台时可省略。
+      required: false
+      example: A123456789
+    device_id:
+      name: 设备（多台时指定）
+      description: 目标电饭锅的 HA 设备 ID；只有一台时可省略。
+      required: false
+cook_now:
+  name: 立即炊饭
+  description: 警告：会真的立即开始煮饭。参数同 cook_reservation（无完成时刻）。
+  fields:
+    favorite_no:
+      name: 预设号
+    rice_type_id:
+      name: 米种 ID
+    how_to_cook_id:
+      name: 煮法 ID
+    volume:
+      name: 米量（合）
+    water_volume:
+      name: 水量调整
+    registration:
+      name: 登记到预设
+    appliance_id:
+      name: 电饭锅 ID（多台时指定）
+      description: 目标电饭锅的 appliance_id；只有一台时可省略。
+      required: false
+      example: A123456789
+    device_id:
+      name: 设备（多台时指定）
+      description: 目标电饭锅的 HA 设备 ID；只有一台时可省略。
+      required: false
+cancel_reservation:
+  name: 取消预约
+  description: 取消当前预约（写操作后设备有忙窗口，内部自动重试）。
+  fields:
+    appliance_id:
+      name: 电饭锅 ID（多台时指定）
+      description: 目标电饭锅的 appliance_id；只有一台时可省略。
+      required: false
+      example: A123456789
+    device_id:
+      name: 设备（多台时指定）
+      description: 目标电饭锅的 HA 设备 ID；只有一台时可省略。
+      required: false
+set_reservation_time:
+  name: 修改预约完成时刻
+  description: 修改已存在预约的完成时刻。
+  fields:
+    reservation_time:
+      name: 完成时刻
+      required: true
+      example: 08:30
+    appliance_id:
+      name: 电饭锅 ID（多台时指定）
+      description: 目标电饭锅的 appliance_id；只有一台时可省略。
+      required: false
+      example: A123456789
+    device_id:
+      name: 设备（多台时指定）
+      description: 目标电饭锅的 HA 设备 ID；只有一台时可省略。
+      required: false
+register_favorite:
+  name: 注册/覆盖预设
+  description: 把一组参数写进指定预设号。
+  fields:
+    favorite_no:
+      name: 预设号
+      required: true
+    how_to_cook_id:
+      name: 煮法 ID
+      required: true
+    rice_type_id:
+      name: 米种 ID
+    volume:
+      name: 米量（合）
+      required: true
+    water_volume:
+      name: 水量调整
+    rice_brand_id:
+      name: 米品牌 ID
+    appliance_id:
+      name: 电饭锅 ID（多台时指定）
+      description: 目标电饭锅的 appliance_id；只有一台时可省略。
+      required: false
+      example: A123456789
+    device_id:
+      name: 设备（多台时指定）
+      description: 目标电饭锅的 HA 设备 ID；只有一台时可省略。
+      required: false
+set_reservation_memory:
+  name: 设置预约记忆时刻
+  description: 设置预约记忆 1/2 两个常用时刻。
+  fields:
+    time1:
+      name: 记忆时刻1
+      required: true
+      example: 07:00
+    time2:
+      name: 记忆时刻2
+      required: true
+      example: '18:30'
+    appliance_id:
+      name: 电饭锅 ID（多台时指定）
+      description: 目标电饭锅的 appliance_id；只有一台时可省略。
+      required: false
+      example: A123456789
+    device_id:
+      name: 设备（多台时指定）
+      description: 目标电饭锅的 HA 设备 ID；只有一台时可省略。
+      required: false
+set_my_style:
+  name: 设置我的口感
+  description: 设置硬度与粘度（myStyle）。
+  fields:
+    rice_type_id:
+      name: 米种 ID
+    hardness:
+      name: 硬度
+      required: true
+    tenacity:
+      name: 粘度
+      required: true
+    appliance_id:
+      name: 电饭锅 ID（多台时指定）
+      description: 目标电饭锅的 appliance_id；只有一台时可省略。
+      required: false
+      example: A123456789
+    device_id:
+      name: 设备（多台时指定）
+      description: 目标电饭锅的 HA 设备 ID；只有一台时可省略。
+      required: false
+set_remaining_rice:
+  name: 校准余米量
+  description: 手动设置余米量数值。
+  fields:
+    remaining_amount:
+      name: 余米量
+      required: true
+    appliance_id:
+      name: 电饭锅 ID（多台时指定）
+      description: 目标电饭锅的 appliance_id；只有一台时可省略。
+      required: false
+      example: A123456789
+    device_id:
+      name: 设备（多台时指定）
+      description: 目标电饭锅的 HA 设备 ID；只有一台时可省略。
+      required: false

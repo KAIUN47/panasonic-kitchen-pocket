@@ -1,0 +1,48 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Panasonic Rice Cooker login",
+        "description": "Enter your CLUB Panasonic (KitchenPocket) account email and password. The integration logs in automatically and finds your registered rice cooker.",
+        "data": {
+          "email": "Email",
+          "password": "Password"
+        }
+      },
+      "select_device": {
+        "title": "Select rice cooker",
+        "description": "Multiple rice cookers were found on this account. Select the one to add (you can add the others afterwards).",
+        "data": {
+          "appliance_id": "Rice cooker"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Sign in again",
+        "description": "Your sign-in has expired (for example after changing your CLUB Panasonic password). Please enter your credentials again.",
+        "data": {
+          "email": "Email",
+          "password": "Password"
+        }
+      }
+    },
+    "error": {
+      "auth": "Wrong email or password.",
+      "cannot_connect": "Could not reach the server, try again later.",
+      "no_device": "No rice cooker found on this account. Make sure it is registered in the KitchenPocket app.",
+      "unknown": "Unknown error."
+    },
+    "abort": {
+      "already_configured": "This rice cooker is already configured."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Panasonic Rice Cooker options",
+        "data": {
+          "scan_interval": "Polling interval (seconds, 60-3600)"
+        }
+      }
+    }
+  }
+}
