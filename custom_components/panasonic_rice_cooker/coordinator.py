@@ -8,7 +8,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_EMAIL, CONF_PASSWORD
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed
-from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.aiohttp_client import async_create_clientsession
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from . import api as api_mod
@@ -33,8 +33,10 @@ class RiceCookerCoordinator(DataUpdateCoordinator):
         self.entry = entry
         self.appliance_id: str = entry.data[CONF_APPLIANCE_ID]
         self.product_code: str = entry.data.get(CONF_PRODUCT_CODE, "SR-AX1")
+        # 每个配置项一个独立会话：登录 cookie 不进共享 cookie jar，多账号互不串。
+        # 在 async_setup_entry 内创建，配置项卸载时由 HA 自动释放。
         self.api = RiceCookerApi(
-            async_get_clientsession(hass),
+            async_create_clientsession(hass),
             access_token=entry.data.get(CONF_ACCESS_TOKEN),
             refresh_token=entry.data.get(CONF_REFRESH_TOKEN),
         )
@@ -70,7 +72,8 @@ class RiceCookerCoordinator(DataUpdateCoordinator):
                 raise ConfigEntryAuthFailed(f"重新登录失败：{err}") from err
             self.api.set_tokens(tokens.get("access_token"), tokens.get("refresh_token"))
 
-        # 持久化新 token
+        # 持久化新 token。这里只写 entry.data，不能触发重载，否则 self.pending
+        # 里用户选好的煮法/米量/时刻会丢（所以本集成不注册 update listener）。
         new_data = dict(self.entry.data)
         new_data[CONF_ACCESS_TOKEN] = self.api.access_token
         if self.api.refresh_token:
@@ -85,26 +88,24 @@ class RiceCookerCoordinator(DataUpdateCoordinator):
             status = await self.api.operation_status(self.appliance_id)
             remaining = await self.api.remaining_rice(self.appliance_id)
             firmware = await self.api.firmware(self.appliance_id)
-            # 炊饭选项只取一次，用于把 howToCookId/riceTypeId 映射成名称
+            # 炊饭选项成功取到一次即缓存（失败则下轮再试），用于把
+            # howToCookId/riceTypeId 映射成名称
             if self._cooking_props is None:
                 try:
                     self._cooking_props = await self.api.cooking_properties(
                         self.appliance_id
                     )
-                except PanasonicApiError:
-                    self._cooking_props = {}
+                except PanasonicApiError as err:
+                    _LOGGER.debug("读取炊饭选项失败，下次轮询重试: %s", err)
         except PanasonicAuthError as err:
             raise ConfigEntryAuthFailed(f"鉴权失败：{err}") from err
         except PanasonicApiError as err:
             raise UpdateFailed(f"接口错误：{err}") from err
 
-        # 扩展读取：逐个容错，失败置 None（设备侧属性接口实测会持续 502）
+        # 扩展读取：逐个容错，失败置 None
         extras: dict = {}
         for key, fn in (
             ("favorites", self.api.favorites),
-            ("device_favorite", self.api.device_favorite),
-            ("reservation_memory", self.api.reservation_memory),
-            ("my_style", self.api.my_style),
             ("burn_suppression", self.api.burn_suppression),
             ("sequence_tuneup", self.api.sequence_tuneup),
             ("push", self.api.push_settings),

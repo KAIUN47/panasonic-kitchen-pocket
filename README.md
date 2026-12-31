@@ -26,8 +26,8 @@ registered in the **KitchenPocket** app (CLUB Panasonic, Japan).
 - Reservation (set / change time / cancel), remaining-rice level setting,
   anti-scorch and push-notification switches.
 - Services for automations: `cook_reservation`, `cook_now` (starts cooking
-  immediately — use with care), `cancel_reservation`, `set_reservation_time`,
-  `set_remaining_rice`, and more.
+  immediately — use with care), `cancel_reservation`, `set_reservation_time`
+  and `set_remaining_rice`.
 - The app version sent to the cloud follows the latest KitchenPocket release
   automatically (checked against the App Store at most once a day, with
   self-healing retry if the cloud rejects an outdated version).
@@ -46,7 +46,7 @@ registered in the **KitchenPocket** app (CLUB Panasonic, Japan).
 
 - A CLUB Panasonic account with the rice cooker registered in the official
   KitchenPocket app.
-- Home Assistant 2025.1 or newer.
+- Home Assistant 2025.8 or newer.
 
 ## Installation
 
@@ -74,11 +74,9 @@ to Panasonic's official auth service.
 
 - Cloud polling only — there is no local API on these cookers, so state updates
   arrive at the polling interval.
-- A few device-side property endpoints are unreliable on the SR-AX1 (the
-  official cloud returns server errors for preset writing, reservation memory
-  and My Style, and for the reheat / keep-warm-off commands). The corresponding
-  services and buttons are kept for completeness but may fail; this is a
-  Panasonic-side issue, not an integration bug.
+- Reheat, keep-warm off, maintenance, preset writing, reservation memory and
+  My Style are not supported: they have not been verified on a real cooker, and
+  Panasonic's cloud returns server errors for several of them on the SR-AX1.
 - `cook_now` really starts cooking. Double-check your selections first.
 
 ## License

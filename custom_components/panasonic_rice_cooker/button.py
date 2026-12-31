@@ -1,4 +1,4 @@
-"""按钮：取消预约、刷新状态。"""
+"""按钮：取消预约、刷新状态、开始炊饭。"""
 from __future__ import annotations
 
 from homeassistant.components.button import ButtonEntity
@@ -20,9 +20,6 @@ async def async_setup_entry(
             RiceCookerCancelReservationButton(coordinator),
             RiceCookerRefreshButton(coordinator),
             RiceCookerCookBySelectionButton(coordinator),
-            RiceCookerWarmKeepingOffButton(coordinator),
-            RiceCookerReheatingButton(coordinator),
-            RiceCookerMaintenanceButton(coordinator),
         ]
     )
 
@@ -84,45 +81,3 @@ class RiceCookerCookBySelectionButton(RiceCookerEntity, ButtonEntity):
                 rice_brand_id=fav.get("riceBrandId"),
         )
         await c.async_request_refresh()
-
-
-class RiceCookerWarmKeepingOffButton(RiceCookerEntity, ButtonEntity):
-    """关闭保温（未做实机测试；SR-AX1 本无保温功能）。"""
-
-    _attr_name = "关闭保温"
-    _attr_icon = "mdi:thermometer-off"
-
-    def __init__(self, coordinator: RiceCookerCoordinator) -> None:
-        super().__init__(coordinator, "warm_keeping_off")
-
-    async def async_press(self) -> None:
-        await self.coordinator.api.warm_keeping_off(self.coordinator.appliance_id)
-        await self.coordinator.async_request_refresh()
-
-
-class RiceCookerReheatingButton(RiceCookerEntity, ButtonEntity):
-    """开始再加热（物理动作，未做实机测试，慎用）。"""
-
-    _attr_name = "再加热"
-    _attr_icon = "mdi:fire"
-
-    def __init__(self, coordinator: RiceCookerCoordinator) -> None:
-        super().__init__(coordinator, "reheating_on")
-
-    async def async_press(self) -> None:
-        await self.coordinator.api.reheating_on(self.coordinator.appliance_id)
-        await self.coordinator.async_request_refresh()
-
-
-class RiceCookerMaintenanceButton(RiceCookerEntity, ButtonEntity):
-    """保养动作（物理动作，未做实机测试，慎用）。"""
-
-    _attr_name = "保养"
-    _attr_icon = "mdi:wrench"
-
-    def __init__(self, coordinator: RiceCookerCoordinator) -> None:
-        super().__init__(coordinator, "maintenance")
-
-    async def async_press(self) -> None:
-        await self.coordinator.api.maintenance(self.coordinator.appliance_id)
-        await self.coordinator.async_request_refresh()

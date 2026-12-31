@@ -24,8 +24,6 @@ async def async_setup_entry(
             RiceCookerCourseSensor(coordinator),
             RiceCookerFirmwareSensor(coordinator),
             RiceCookerCurrentFavoriteSensor(coordinator),
-            RiceCookerReservationMemorySensor(coordinator, 1),
-            RiceCookerReservationMemorySensor(coordinator, 2),
             RiceCookerBurnSuppressionSensor(coordinator),
         ]
     )
@@ -151,25 +149,6 @@ class RiceCookerCurrentFavoriteSensor(RiceCookerEntity, SensorEntity):
             "预约时刻": cur.get("reservationTime"),
             "水量": cur.get("waterVolume"),
         }
-
-
-class RiceCookerReservationMemorySensor(RiceCookerEntity, SensorEntity):
-    """预约记忆时刻（设备侧接口实测持续 502，读不到时显示为空）。"""
-
-    _attr_icon = "mdi:clock-star-four-points"
-    _attr_entity_registry_enabled_default = False
-
-    def __init__(self, coordinator: RiceCookerCoordinator, idx: int) -> None:
-        super().__init__(coordinator, f"reservation_memory_{idx}")
-        self._idx = idx
-        self._attr_name = f"预约记忆{idx}"
-
-    @property
-    def native_value(self) -> str | None:
-        data = self.coordinator.data.get("reservation_memory")
-        if not data:
-            return None
-        return data.get(f"reservationMemoryTime{self._idx}")
 
 
 class RiceCookerBurnSuppressionSensor(RiceCookerEntity, SensorEntity):

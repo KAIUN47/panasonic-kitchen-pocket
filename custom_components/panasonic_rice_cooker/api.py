@@ -6,7 +6,8 @@
   - 设备发现、状态读取、取消/修改预约等电饭锅接口
   - 下单请求体组装抽为纯函数 build_cooking_payload()，可独立单元测试
 
-会话由调用方注入（HA 内用 async_get_clientsession 的共享会话）。
+会话由调用方注入。登录依赖 cookie，必须用独立会话（HA 内用
+async_create_clientsession），不要用全局共享会话。
 """
 from __future__ import annotations
 
@@ -428,18 +429,6 @@ class RiceCookerApi:
         """云端预设列表（rc/products/favorite，含 currentFavoriteNo）。"""
         return await self._request("POST", "rc/products/favorite", {"applianceId": appliance_id})
 
-    async def device_favorite(self, appliance_id: str) -> dict[str, Any]:
-        """设备侧预设。注意：实测该接口持续返回 502 E302L003，调用方需容错。"""
-        return await self._request("POST", "rc/devices/properties/favorite", {"applianceId": appliance_id, "sessionId": self._session_id})
-
-    async def reservation_memory(self, appliance_id: str) -> dict[str, Any]:
-        """预约记忆时刻 1/2。实测持续 502 E302L009，调用方需容错。"""
-        return await self._request("POST", "rc/devices/properties/reservationMemory", {"applianceId": appliance_id, "sessionId": self._session_id})
-
-    async def my_style(self, appliance_id: str) -> dict[str, Any]:
-        """我的口感（硬度/粘度）。实测持续 502 E302L005，调用方需容错。"""
-        return await self._request("POST", "rc/devices/properties/myStyle", {"applianceId": appliance_id, "sessionId": self._session_id})
-
     async def burn_suppression(self, appliance_id: str) -> dict[str, Any]:
         return await self._request("POST", "rc/devices/properties/burnSuppression", {"applianceId": appliance_id})
 
@@ -475,34 +464,6 @@ class RiceCookerApi:
             {"applianceId": appliance_id, "cookingFinish": finish_time, "sessionId": self._session_id},
         )
 
-    async def set_favorite(self, appliance_id: str, favorite_no: int, how_to_cook_id: int, rice_type_id: int, rice_volume: float, water_volume: int = 0, rice_brand_id: int | None = None) -> dict[str, Any]:
-        """注册/覆盖一个预设（PUT rc/devices/properties/favorite）。"""
-        body: dict[str, Any] = {
-            "applianceId": appliance_id,
-            "sessionId": self._session_id,
-            "favoriteNo": favorite_no,
-            "howToCookId": how_to_cook_id,
-            "riceTypeId": rice_type_id,
-            "riceVolume": rice_volume,
-            "waterVolume": water_volume,
-        }
-        if rice_brand_id is not None:
-            body["riceBrandId"] = rice_brand_id
-        return await self._request("PUT", "rc/devices/properties/favorite", body)
-
-    async def set_reservation_memory(self, appliance_id: str, time1: str, time2: str) -> dict[str, Any]:
-        """设置预约记忆时刻 1/2（形如 "08:30"）。"""
-        return await self._request("PUT", "rc/devices/properties/reservationMemory", {
-            "applianceId": appliance_id, "sessionId": self._session_id,
-            "reservationMemoryTime1": time1, "reservationMemoryTime2": time2,
-        })
-
-    async def set_my_style(self, appliance_id: str, rice_type_id: int, hardness: int, tenacity: int) -> dict[str, Any]:
-        return await self._request("PUT", "rc/devices/properties/myStyle", {
-            "applianceId": appliance_id, "sessionId": self._session_id,
-            "riceTypeId": rice_type_id, "hardness": hardness, "tenacity": tenacity,
-        })
-
     async def set_burn_suppression(self, appliance_id: str, value: int) -> dict[str, Any]:
         return await self._request("PUT", "rc/devices/properties/burnSuppression", {
             "applianceId": appliance_id, "sessionId": self._session_id, "burnSuppressionValue": value,
@@ -523,18 +484,6 @@ class RiceCookerApi:
         return await self._request("PUT", "rc/products/remaining-amounts/rice", {
             "applianceId": appliance_id, "remainingAmount": remaining_amount,
         })
-
-    async def reheating_on(self, appliance_id: str) -> dict[str, Any]:
-        """开始再加热（物理动作，未做实机测试）。"""
-        return await self._request("POST", "rc/devices/actions/reheatingOn", {"applianceId": appliance_id, "sessionId": self._session_id})
-
-    async def warm_keeping_off(self, appliance_id: str) -> dict[str, Any]:
-        """关闭保温（SR-AX1 本无保温功能，未做实机测试）。"""
-        return await self._request("POST", "rc/devices/actions/warmKeepingOff", {"applianceId": appliance_id, "sessionId": self._session_id})
-
-    async def maintenance(self, appliance_id: str) -> dict[str, Any]:
-        """保养动作（物理动作，未做实机测试）。"""
-        return await self._request("POST", "rc/devices/actions/maintenance", {"applianceId": appliance_id, "sessionId": self._session_id})
 
     async def cook(
         self,

@@ -15,11 +15,14 @@ from homeassistant import config_entries
 from homeassistant.const import CONF_EMAIL, CONF_PASSWORD
 from homeassistant.core import callback
 from homeassistant.data_entry_flow import FlowResult
-from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.aiohttp_client import async_create_clientsession
 from homeassistant.helpers.selector import (
     SelectSelector,
     SelectSelectorConfig,
     SelectSelectorMode,
+    TextSelector,
+    TextSelectorConfig,
+    TextSelectorType,
 )
 
 from . import api as api_mod
@@ -36,10 +39,12 @@ from .const import (
 
 _LOGGER = logging.getLogger(__name__)
 
+PASSWORD_SELECTOR = TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))
+
 DATA_SCHEMA = vol.Schema(
     {
         vol.Required(CONF_EMAIL): str,
-        vol.Required(CONF_PASSWORD): str,
+        vol.Required(CONF_PASSWORD): PASSWORD_SELECTOR,
     }
 )
 
@@ -58,6 +63,24 @@ class RiceCookerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         self._login_data: dict[str, Any] = {}
         self._devices: list[dict[str, Any]] = []
 
+    async def _async_login(
+        self, email: str, password: str
+    ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+        """登录并返回 (tokens, 账号下的电饭锅列表)。
+
+        Auth0 登录依赖 cookie，所以用独立会话而不是 HA 的共享会话；每次尝试都从
+        空 cookie jar 开始，用完即释放。
+        """
+        session = async_create_clientsession(self.hass, auto_cleanup=False)
+        try:
+            tokens = await api_mod.login(session, email, password)
+            api = RiceCookerApi(
+                session, tokens.get("access_token"), tokens.get("refresh_token")
+            )
+            return tokens, await api.find_rice_cookers()
+        finally:
+            session.detach()
+
     # ── 首次添加 ──────────────────────────────────────────────────────
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
@@ -68,12 +91,7 @@ class RiceCookerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             email = user_input[CONF_EMAIL].strip()
             password = user_input[CONF_PASSWORD]
             try:
-                session = async_get_clientsession(self.hass)
-                tokens = await api_mod.login(session, email, password)
-                api = RiceCookerApi(
-                    session, tokens.get("access_token"), tokens.get("refresh_token")
-                )
-                devices = await api.find_rice_cookers()
+                tokens, devices = await self._async_login(email, password)
             except PanasonicAuthError as err:
                 _LOGGER.warning("登录失败: %s", err)
                 errors["base"] = "auth"
@@ -159,12 +177,7 @@ class RiceCookerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             email = user_input[CONF_EMAIL].strip()
             password = user_input[CONF_PASSWORD]
             try:
-                session = async_get_clientsession(self.hass)
-                tokens = await api_mod.login(session, email, password)
-                api = RiceCookerApi(
-                    session, tokens.get("access_token"), tokens.get("refresh_token")
-                )
-                devices = await api.find_rice_cookers()
+                tokens, devices = await self._async_login(email, password)
             except PanasonicAuthError as err:
                 _LOGGER.warning("重新登录失败: %s", err)
                 errors["base"] = "auth"
@@ -195,7 +208,7 @@ class RiceCookerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 vol.Required(
                     CONF_EMAIL, default=entry.data.get(CONF_EMAIL, "")
                 ): str,
-                vol.Required(CONF_PASSWORD): str,
+                vol.Required(CONF_PASSWORD): PASSWORD_SELECTOR,
             }
         )
         return self.async_show_form(
@@ -211,8 +224,8 @@ class RiceCookerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         return RiceCookerOptionsFlow(config_entry)
 
 
-class RiceCookerOptionsFlow(config_entries.OptionsFlow):
-    """选项：轮询间隔（秒）。"""
+class RiceCookerOptionsFlow(config_entries.OptionsFlowWithReload):
+    """选项：轮询间隔（秒）。选项有变化时由 HA 自动重载配置项。"""
 
     def __init__(self, config_entry: config_entries.ConfigEntry) -> None:
         self._entry = config_entry

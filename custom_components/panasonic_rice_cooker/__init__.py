@@ -8,7 +8,7 @@ import voluptuous as vol
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, ServiceCall
-from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import config_validation as cv, entity_registry as er
 
 from .const import DOMAIN
 from .coordinator import RiceCookerCoordinator
@@ -26,6 +26,15 @@ PLATFORMS: list[Platform] = [
     Platform.TIME,
     Platform.SWITCH,
 ]
+
+# 3.6.0 起移除的实体（未经实机验证，或云端固定报错）：(平台, unique_id 后缀)
+_RETIRED_ENTITIES: tuple[tuple[Platform, str], ...] = (
+    (Platform.BUTTON, "warm_keeping_off"),
+    (Platform.BUTTON, "reheating_on"),
+    (Platform.BUTTON, "maintenance"),
+    (Platform.SENSOR, "reservation_memory_1"),
+    (Platform.SENSOR, "reservation_memory_2"),
+)
 
 _TARGET_SCHEMA = {
     vol.Optional("appliance_id"): cv.string,
@@ -70,9 +79,13 @@ def _coordinator(hass: HomeAssistant, call: ServiceCall) -> RiceCookerCoordinato
     raise ValueError("有多台电饭锅，请在服务调用里指定 appliance_id 或 device_id")
 
 
-async def _async_update_listener(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    """选项变更后重载配置项，使新轮询间隔生效。"""
-    await hass.config_entries.async_reload(entry.entry_id)
+def _async_remove_retired_entities(hass: HomeAssistant, appliance_id: str) -> None:
+    """从实体注册表清掉旧版本留下、现已移除的实体。"""
+    registry = er.async_get(hass)
+    for platform, key in _RETIRED_ENTITIES:
+        entity_id = registry.async_get_entity_id(platform, DOMAIN, f"{appliance_id}_{key}")
+        if entity_id:
+            registry.async_remove(entity_id)
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: RiceCookerConfigEntry) -> bool:
@@ -81,7 +94,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: RiceCookerConfigEntry) -
     entry.runtime_data = coordinator
     await coordinator.async_config_entry_first_refresh()
 
-    entry.async_on_unload(entry.add_update_listener(_async_update_listener))
+    _async_remove_retired_entities(hass, coordinator.appliance_id)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     _register_services(hass)
     return True
@@ -89,7 +102,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: RiceCookerConfigEntry) -
 
 _SERVICE_NAMES = (
     "cook_reservation", "cook_now", "cancel_reservation", "set_reservation_time",
-    "register_favorite", "set_reservation_memory", "set_my_style", "set_remaining_rice",
+    "set_remaining_rice",
 )
 
 
@@ -167,30 +180,6 @@ def _register_services(hass: HomeAssistant) -> None:
         await c.api.set_reservation_finish(c.appliance_id, call.data["reservation_time"])
         await c.async_request_refresh()
 
-    async def register_favorite(call: ServiceCall) -> None:
-        c = _coordinator(hass, call)
-        d = dict(call.data)
-        await c.api.set_favorite(
-                c.appliance_id, d["favorite_no"], d["how_to_cook_id"], d.get("rice_type_id", 2),
-                d["volume"], d.get("water_volume", 0), d.get("rice_brand_id"),
-        )
-        await c.async_request_refresh()
-
-    async def set_reservation_memory(call: ServiceCall) -> None:
-        c = _coordinator(hass, call)
-        await c.api.set_reservation_memory(
-            c.appliance_id, call.data["time1"], call.data["time2"]
-        )
-        await c.async_request_refresh()
-
-    async def set_my_style(call: ServiceCall) -> None:
-        c = _coordinator(hass, call)
-        d = dict(call.data)
-        await c.api.set_my_style(
-            c.appliance_id, d.get("rice_type_id", 2), d["hardness"], d["tenacity"]
-        )
-        await c.async_request_refresh()
-
     async def set_remaining_rice(call: ServiceCall) -> None:
         c = _coordinator(hass, call)
         await c.api.set_remaining_rice(c.appliance_id, call.data["remaining_amount"])
@@ -203,22 +192,5 @@ def _register_services(hass: HomeAssistant) -> None:
                                  schema=vol.Schema(_TARGET_SCHEMA))
     hass.services.async_register(DOMAIN, "set_reservation_time", set_reservation_time,
                                  schema=vol.Schema({**_TARGET_SCHEMA, vol.Required("reservation_time"): cv.string}))
-    hass.services.async_register(DOMAIN, "register_favorite", register_favorite,
-                                 schema=vol.Schema({**_TARGET_SCHEMA,
-                                     vol.Required("favorite_no"): cv.positive_int,
-                                     vol.Required("how_to_cook_id"): cv.positive_int,
-                                     vol.Optional("rice_type_id"): cv.positive_int,
-                                     vol.Required("volume"): vol.Coerce(float),
-                                     vol.Optional("water_volume"): cv.positive_int,
-                                     vol.Optional("rice_brand_id"): cv.positive_int,
-                                 }))
-    hass.services.async_register(DOMAIN, "set_reservation_memory", set_reservation_memory,
-                                 schema=vol.Schema({**_TARGET_SCHEMA, vol.Required("time1"): cv.string, vol.Required("time2"): cv.string}))
-    hass.services.async_register(DOMAIN, "set_my_style", set_my_style,
-                                 schema=vol.Schema({**_TARGET_SCHEMA,
-                                     vol.Optional("rice_type_id"): cv.positive_int,
-                                     vol.Required("hardness"): cv.positive_int,
-                                     vol.Required("tenacity"): cv.positive_int,
-                                 }))
     hass.services.async_register(DOMAIN, "set_remaining_rice", set_remaining_rice,
                                  schema=vol.Schema({**_TARGET_SCHEMA, vol.Required("remaining_amount"): cv.positive_int}))
