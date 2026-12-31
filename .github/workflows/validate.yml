@@ -33,3 +33,26 @@ jobs:
           python-version: "3.14"
       - run: pip install pytest-homeassistant-custom-component
       - run: pytest tests/ -q
+
+  # 版本号（manifest.json）还没发布过时，三项校验都通过后自动发布 release，
+  # 说明取自 CHANGELOG.md 对应小节。Marketplace 只认 release，不认 tag 或提交。
+  release:
+    name: Release
+    needs: [hassfest, hacs, tests]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(jq -r .version custom_components/panasonic_rice_cooker/manifest.json)
+          if gh release view "v$version" >/dev/null 2>&1; then
+            echo "v$version is already released"
+            exit 0
+          fi
+          awk -v h="## $version" '$0 == h {on=1; next} /^## / {on=0} on' CHANGELOG.md > notes.md
+          test -s notes.md
+          gh release create "v$version" --target "$GITHUB_SHA" --title "v$version" --notes-file notes.md
