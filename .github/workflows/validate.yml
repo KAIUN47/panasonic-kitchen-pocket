@@ -32,6 +32,11 @@ jobs:
         with:
           python-version: "3.14"
       - run: pip install pytest-homeassistant-custom-component
+      # The Home Assistant test fixtures patch habluetooth, so it has to be the
+      # version that this Home Assistant release pins, not the newest one.
+      - run: |
+          constraints="$(python -c 'import homeassistant, pathlib; print(pathlib.Path(homeassistant.__path__[0]) / "package_constraints.txt")')"
+          pip install -c "$constraints" pytest-homeassistant-custom-component habluetooth
       - run: pytest tests/ -q
 
   # 版本号（manifest.json）还没发布过时，三项校验都通过后自动发布 release，
