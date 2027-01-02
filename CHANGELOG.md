@@ -1,5 +1,28 @@
 # Changelog
 
+## 3.6.1
+
+**Fixes**
+
+- Nothing is sent to the rice cooker when the preset it would write to cannot be
+  read. The start button, `cook_now` and `cook_reservation` now read the preset
+  from the cloud right before sending, and show an error if that fails. Before,
+  fixed values (such as preset 3 and 0.5 go) were sent instead, which cooked
+  something you did not choose and overwrote the saved preset.
+- While the presets cannot be read, the preset, course, amount, firmness and time
+  show as unknown instead of made-up values.
+- The reservation time shows the time that will be sent. It used to show 08:30
+  even when the selected preset had another time.
+- `cook_reservation` refuses an empty or invalid time. An empty time used to start
+  cooking immediately.
+- An amount that the course does not allow is refused even when it comes from the
+  preset, and a preset keeps its firmness when the course list cannot be read.
+
+**Changed**
+
+- `cook_now` and `cook_reservation` now require `favorite_no`. Panasonic's cloud
+  already rejected requests without it.
+
 ## 3.6.0
 
 **Before you update**

@@ -29,7 +29,7 @@ class VolumeNumber(RiceCookerEntity, NumberEntity):
 
     def _range(self) -> tuple[float, float]:
         sel = self.coordinator.active_selection()
-        return self.coordinator.volume_range(sel["how_to_cook_id"])
+        return self.coordinator.volume_range(sel["how_to_cook_id"]) or (0.25, 2.0)
 
     @property
     def native_min_value(self) -> float:
@@ -77,7 +77,8 @@ class RiceCookerHardnessNumber(RiceCookerEntity, NumberEntity):
 
     @property
     def native_value(self) -> float | None:
-        return float(self.coordinator.active_selection()["water_volume"])
+        water = self.coordinator.active_selection()["water_volume"]
+        return None if water is None else float(water)
 
     async def async_set_native_value(self, value: float) -> None:
         rng = self._range()

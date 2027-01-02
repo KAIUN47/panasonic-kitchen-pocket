@@ -27,7 +27,7 @@ class FavoriteSelect(RiceCookerEntity, SelectEntity):
 
     @property
     def options(self) -> list[str]:
-        return [f"预设{item.get('favoriteNo')}" for item in self.coordinator.favorite_items()] or ["预设1", "预设2", "预设3"]
+        return [f"预设{item.get('favoriteNo')}" for item in self.coordinator.favorite_items()]
 
     @property
     def current_option(self) -> str | None:

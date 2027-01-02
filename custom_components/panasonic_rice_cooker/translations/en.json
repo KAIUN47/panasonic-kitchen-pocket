@@ -35,6 +35,20 @@
       "already_configured": "This rice cooker is already configured."
     }
   },
+  "exceptions": {
+    "preset_unreadable": {
+      "message": "Preset {favorite_no} could not be read from the Panasonic cloud, so nothing was sent to the rice cooker. Check the preset number or try again later."
+    },
+    "selection_incomplete": {
+      "message": "Part of the current selection (preset, course, amount or finish time) is unknown, so nothing was sent to the rice cooker. Refresh the status or complete the selection, then try again."
+    },
+    "volume_out_of_range": {
+      "message": "{volume} go is outside the range of this course ({min} to {max} go), so nothing was sent to the rice cooker."
+    },
+    "water_out_of_range": {
+      "message": "Water adjustment {water_volume} is outside the range of this course ({min} to {max}), so nothing was sent to the rice cooker."
+    }
+  },
   "options": {
     "step": {
       "init": {

@@ -22,7 +22,8 @@ Home Assistant 的非官方自定义集成。
 - 预约（设置／修改时刻／取消）、余米量设定、防焦糊与推送通知开关。
 - 供自动化调用的服务：`cook_reservation`、`cook_now`（立即开始炊饭，
   请谨慎使用）、`cancel_reservation`、`set_reservation_time`、
-  `set_remaining_rice`。
+  `set_remaining_rice`。两个炊饭服务必须指定预设号（`favorite_no`），
+  没填的内容取自该预设。
 - 发给云端的 App 版本号自动跟随 KitchenPocket 最新版（每天最多向
   App Store 核对一次；若云端拒绝旧版本号，会自动跟版并重试，自愈）。
 - 轮询间隔可配置（60–3600 秒，默认 300 秒）；诊断信息导出时凭据会
@@ -69,6 +70,8 @@ Home Assistant 的非官方自定义集成。
 - 暂不支持再加热、关闭保温、保养、预设写入、预约记忆和 My Style：这些功能
   还没有在真机上验证过，其中几项在 SR-AX1 上松下云端会返回服务器错误。
 - `cook_now` 会真的开始煮饭，下单前请仔细确认所选内容。
+- 炊饭和预约都要先从松下云端读到预设；读不到时 Home Assistant 会报错，
+  不会向电饭锅发送任何内容。
 
 ## 许可证
 

@@ -4,6 +4,7 @@ from __future__ import annotations
 from homeassistant.components.button import ButtonEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import DOMAIN
@@ -63,21 +64,20 @@ class RiceCookerCookBySelectionButton(RiceCookerEntity, ButtonEntity):
         super().__init__(coordinator, "cook_by_selection")
 
     async def async_press(self) -> None:
-        c = self.coordinator
-        sel = c.active_selection()
-        fav = sel["favorite"] or {}
-        rb = fav.get("riceBowl") or {}
-        bowl = {k: rb[k] for k in ("large", "medium", "small") if rb.get(k) is not None}
-        await c.api.cook(
-                c.appliance_id,
-                rice_type_id=sel["rice_type_id"],
-                how_to_cook_id=sel["how_to_cook_id"],
-                volume=sel["volume"],
-                water_volume=sel["water_volume"],
-                reservation_time=None if sel["immediate"] else sel["reservation_time"],
-                registration=True,
-                favorite_no=sel["favorite_no"],
-                rice_bowl=bowl,
-                rice_brand_id=fav.get("riceBrandId"),
+        sel = self.coordinator.active_selection()
+        needed = ["favorite_no", "rice_type_id", "how_to_cook_id", "volume"]
+        if not sel["immediate"]:
+            needed.append("reservation_time")
+        if not all(sel[key] for key in needed):
+            # 界面上还有未知项（例如预设没读到）：不替用户猜，什么都不发
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="selection_incomplete"
+            )
+        await self.coordinator.async_cook(
+            sel["favorite_no"],
+            reservation_time=None if sel["immediate"] else sel["reservation_time"],
+            rice_type_id=sel["rice_type_id"],
+            how_to_cook_id=sel["how_to_cook_id"],
+            volume=sel["volume"],
+            water_volume=sel["water_volume"],
         )
-        await c.async_request_refresh()

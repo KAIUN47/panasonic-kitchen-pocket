@@ -1,6 +1,6 @@
 cook_reservation:
   name: 创建预约炊饭
-  description: 按预设或自定义参数创建预约（不会立即开煮）。只给 favorite_no 时自动套用该预设的煮法/米量/水量。
+  description: 创建预约（不会立即开煮）。没填的煮法/米量/水量取自 favorite_no 指定的预设；预设读取失败时会报错，不会下单。
   fields:
     reservation_time:
       name: 完成时刻
@@ -9,6 +9,7 @@ cook_reservation:
       example: 08:30
     favorite_no:
       name: 预设号
+      required: true
       example: 3
     rice_type_id:
       name: 米种 ID
@@ -36,6 +37,7 @@ cook_now:
   fields:
     favorite_no:
       name: 预设号
+      required: true
     rice_type_id:
       name: 米种 ID
     how_to_cook_id:

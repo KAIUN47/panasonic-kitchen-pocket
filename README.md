@@ -27,7 +27,8 @@ registered in the **KitchenPocket** app (CLUB Panasonic, Japan).
   anti-scorch and push-notification switches.
 - Services for automations: `cook_reservation`, `cook_now` (starts cooking
   immediately — use with care), `cancel_reservation`, `set_reservation_time`
-  and `set_remaining_rice`.
+  and `set_remaining_rice`. The two cooking services need a preset number
+  (`favorite_no`) and take anything you leave out from that preset.
 - The app version sent to the cloud follows the latest KitchenPocket release
   automatically (checked against the App Store at most once a day, with
   self-healing retry if the cloud rejects an outdated version).
@@ -78,6 +79,8 @@ to Panasonic's official auth service.
   My Style are not supported: they have not been verified on a real cooker, and
   Panasonic's cloud returns server errors for several of them on the SR-AX1.
 - `cook_now` really starts cooking. Double-check your selections first.
+- Cooking and reserving need the preset from Panasonic's cloud. If it cannot be
+  read, Home Assistant shows an error and nothing is sent to the cooker.
 
 ## License
 

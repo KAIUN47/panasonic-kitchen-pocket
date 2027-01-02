@@ -44,7 +44,7 @@ class ReservationTimeEntity(RiceCookerEntity, TimeEntity):
     def native_value(self) -> dt_time | None:
         if (self._status.get("status") or {}).get("id") == RC_STATUS_RESERVED:
             return _parse_hm(self._status.get("time"))
-        return _parse_hm(self.coordinator.pending.get("reservation_time")) or dt_time(8, 30)
+        return _parse_hm(self.coordinator.active_selection()["reservation_time"])
 
     async def async_set_value(self, value: dt_time) -> None:
         hm = value.strftime("%H:%M")

@@ -4,10 +4,16 @@ from __future__ import annotations
 import logging
 from datetime import timedelta
 
+import aiohttp
+
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_EMAIL, CONF_PASSWORD
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import ConfigEntryAuthFailed
+from homeassistant.exceptions import (
+    ConfigEntryAuthFailed,
+    HomeAssistantError,
+    ServiceValidationError,
+)
 from homeassistant.helpers.aiohttp_client import async_create_clientsession
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
@@ -164,43 +170,44 @@ class RiceCookerCoordinator(DataUpdateCoordinator):
                     return {**h, "_rice_type_id": rt.get("id")}
         return None
 
-    def volume_range(self, how_to_cook_id) -> tuple[float, float]:
+    def volume_range(self, how_to_cook_id) -> tuple[float, float] | None:
+        """可选米量；煮法列表没读到时为 None。"""
         info = self.course_info(how_to_cook_id)
         if not info:
-            return 0.25, 2.0
+            return None
         return float(info.get("riceVolumeMin") or 0.25), float(info.get("riceVolumeMax") or 2.0)
 
     def clamp_volume(self, how_to_cook_id, volume: float) -> float:
-        mn, mx = self.volume_range(how_to_cook_id)
-        v = min(max(float(volume), mn), mx)
+        rng = self.volume_range(how_to_cook_id)
+        if rng is None:
+            return float(volume)
+        v = min(max(float(volume), rng[0]), rng[1])
         return round(round(v / 0.25) * 0.25, 2)
 
     def active_selection(self) -> dict:
-        """解析当前待下达选择：优先 pending，其次当前预设，再次当前状态。"""
+        """解析当前待下达选择：优先 pending，其次所选预设（没选过时为当前预设）。
+
+        预设没读到时，缺的项为 None（界面显示未知），不用固定值或别的预设顶替。
+        """
         p = self.pending
-        fav = None
         fav_no = p.get("favorite_no")
         if fav_no:
-            for item in self.favorite_items():
-                if item.get("favoriteNo") == fav_no:
-                    fav = item
-                    break
-        if fav is None:
+            fav = next((i for i in self.favorite_items() if i.get("favoriteNo") == fav_no), None)
+        else:
             fav = self.current_favorite()
-        cp = (self.data.get("status") or {}).get("cookingProperties") or {}
-        how = p.get("how_to_cook_id") or (fav or {}).get("howToCookId") or cp.get("howToCookId") or 1
-        volume = p.get("volume")
-        if volume is None:
-            volume = (fav or {}).get("volume") or cp.get("volume") or 0.5
-        volume = self.clamp_volume(how, float(volume))
+        fav = fav or {}
+        how = p.get("how_to_cook_id") or fav.get("howToCookId")
+        volume = p.get("volume") or fav.get("volume")
+        water = p.get("water_volume")
+        if water is None:
+            water = fav.get("waterVolume")
         return {
-            "favorite_no": (fav or {}).get("favoriteNo") or fav_no or 3,
-            "favorite": fav,
-            "rice_type_id": p.get("rice_type_id") or (fav or {}).get("riceTypeId") or cp.get("riceTypeId") or 2,
+            "favorite_no": fav_no or fav.get("favoriteNo"),
+            "rice_type_id": p.get("rice_type_id") or fav.get("riceTypeId"),
             "how_to_cook_id": how,
-            "volume": volume,
-            "water_volume": self._resolve_water(how, p, fav, cp),
-            "reservation_time": p.get("reservation_time") or (fav or {}).get("reservationTime") or "08:30",
+            "volume": self.clamp_volume(how, volume) if volume else None,
+            "water_volume": self.clamp_water(how, water),
+            "reservation_time": p.get("reservation_time") or fav.get("reservationTime"),
             "immediate": bool(p.get("immediate", False)),
         }
 
@@ -210,15 +217,98 @@ class RiceCookerCoordinator(DataUpdateCoordinator):
             return None
         return int(info["waterVolumeMin"]), int(info["waterVolumeMax"])
 
-    def _resolve_water(self, how, p, fav, cp) -> int:
-        rng = self.water_range(how)
-        if rng is None:
-            return 0
-        v = p.get("water_volume")
-        if v is None:
-            v = (fav or {}).get("waterVolume")
-        if v is None:
-            v = cp.get("waterVolume")
-        if v is None:
-            v = 0
-        return min(max(int(v), rng[0]), rng[1])
+    def clamp_water(self, how_to_cook_id, water_volume: int | None) -> int | None:
+        """软硬度收进可选范围（不支持软硬度的煮法固定为 0）；煮法列表没读到时原样保留。"""
+        if self.course_info(how_to_cook_id) is None:
+            return water_volume
+        mn, mx = self.water_range(how_to_cook_id) or (0, 0)
+        return min(max(int(water_volume or 0), mn), mx)
+
+    # ── 下单 ──────────────────────────────────────────────────────────
+    async def _async_read_favorite(self, favorite_no: int) -> dict:
+        """向云端现读一个预设；读不到、没有这个预设或内容不全都报错。"""
+        items: list[dict] = []
+        cause: Exception | None = None
+        try:
+            favorites = await self.api.favorites(self.appliance_id)
+            items = (favorites or {}).get("favorites") or []
+        except (
+            PanasonicApiError,
+            PanasonicAuthError,
+            aiohttp.ClientError,
+            TimeoutError,
+            ValueError,
+        ) as err:
+            cause = err
+        for item in items:
+            if item.get("favoriteNo") == favorite_no and all(
+                item.get(key) for key in ("riceTypeId", "howToCookId", "volume")
+            ):
+                return item
+        raise HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key="preset_unreadable",
+            translation_placeholders={"favorite_no": str(favorite_no)},
+        ) from cause
+
+    async def async_cook(
+        self,
+        favorite_no: int,
+        *,
+        reservation_time: str | None,
+        registration: bool = True,
+        rice_type_id: int | None = None,
+        how_to_cook_id: int | None = None,
+        volume: float | None = None,
+        water_volume: int | None = None,
+    ) -> None:
+        """下达炊饭或预约，“开始炊饭”按钮和两个服务都走这里；reservation_time 为 None 即立即开煮。
+
+        下单会把内容写回预设，所以每次先向云端现读这个预设：没指定的项取自它，
+        碗型和米品牌原样带回；读不到就报错，什么都不发。
+        """
+        fav = await self._async_read_favorite(favorite_no)
+        how = fav["howToCookId"] if how_to_cook_id is None else how_to_cook_id
+
+        # 米量随煮法受限（五分粥仅 0.25 合、全粥 0.25/0.5 合、银シャリ 0.5–2.0 合）
+        if volume is None:
+            volume = fav["volume"]
+        rng = self.volume_range(how)
+        if rng and not rng[0] <= volume <= rng[1]:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key="volume_out_of_range",
+                translation_placeholders={
+                    "volume": str(volume),
+                    "min": str(rng[0]),
+                    "max": str(rng[1]),
+                },
+            )
+        if water_volume is None:
+            water_volume = self.clamp_water(how, fav.get("waterVolume") or 0)
+        elif water_volume != self.clamp_water(how, water_volume):
+            mn, mx = self.water_range(how) or (0, 0)
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key="water_out_of_range",
+                translation_placeholders={
+                    "water_volume": str(water_volume),
+                    "min": str(mn),
+                    "max": str(mx),
+                },
+            )
+
+        bowl = fav.get("riceBowl") or {}
+        await self.api.cook(
+            self.appliance_id,
+            rice_type_id=fav["riceTypeId"] if rice_type_id is None else rice_type_id,
+            how_to_cook_id=how,
+            volume=volume,
+            water_volume=water_volume,
+            reservation_time=reservation_time,
+            registration=registration,
+            favorite_no=favorite_no,
+            rice_bowl={k: bowl[k] for k in ("large", "medium", "small") if bowl.get(k) is not None},
+            rice_brand_id=fav.get("riceBrandId"),
+        )
+        await self.async_request_refresh()

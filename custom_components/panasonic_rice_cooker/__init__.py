@@ -42,7 +42,7 @@ _TARGET_SCHEMA = {
 }
 
 _COOK_SCHEMA = {
-    vol.Optional("favorite_no"): cv.positive_int,
+    vol.Required("favorite_no"): cv.positive_int,
     vol.Optional("rice_type_id"): cv.positive_int,
     vol.Optional("how_to_cook_id"): cv.positive_int,
     vol.Optional("volume"): vol.Coerce(float),
@@ -125,50 +125,24 @@ def _register_services(hass: HomeAssistant) -> None:
     if hass.services.has_service(DOMAIN, "cook_reservation"):
         return
 
-    async def _cook(call: ServiceCall, immediate: bool) -> None:
-        c = _coordinator(hass, call)
-        d = dict(call.data)
-        # 米量随煮法受限（五分粥仅 0.25 合、全粥 0.25/0.5 合、银シャリ 0.5–2.0 合）
-        if d.get("how_to_cook_id") and d.get("water_volume") is not None:
-            rng = c.water_range(d["how_to_cook_id"])
-            if rng is None and int(d["water_volume"]) != 0:
-                raise ValueError("该煮法不支持软硬度调整（仅银舍利可调 -3…+3）")
-            if rng is not None and not (rng[0] <= int(d["water_volume"]) <= rng[1]):
-                raise ValueError(f"软硬度可选范围 {rng[0]}…{rng[1]}（-3 最硬 / 0 普通 / +3 最软）")
-        if d.get("how_to_cook_id") and d.get("volume") is not None:
-            mn, mx = c.volume_range(d["how_to_cook_id"])
-            if not (mn <= float(d["volume"]) <= mx):
-                raise ValueError(f"该煮法可选米量为 {mn}–{mx} 合（0.25 步进），{d['volume']} 合不在范围内")
-        fav = None
-        if d.get("favorite_no"):
-            for item in c.favorite_items():
-                if item.get("favoriteNo") == d["favorite_no"]:
-                    fav = item
-                    break
-        bowl: dict = {}
-        if fav is not None:
-            rb = fav.get("riceBowl") or {}
-            bowl = {k: rb[k] for k in ("large", "medium", "small") if rb.get(k) is not None}
-        await c.api.cook(
-                c.appliance_id,
-                rice_type_id=d.get("rice_type_id", (fav or {}).get("riceTypeId", 2)),
-                how_to_cook_id=d.get("how_to_cook_id", (fav or {}).get("howToCookId", 1)),
-                volume=d.get("volume", (fav or {}).get("volume", 0.5)),
-                water_volume=d.get("water_volume", (fav or {}).get("waterVolume") or 0),
-                reservation_time=None if immediate else d.get("reservation_time"),
-                registration=d.get("registration", True),
-                favorite_no=d.get("favorite_no"),
-                rice_bowl=bowl,
-                rice_brand_id=(fav or {}).get("riceBrandId"),
+    async def _cook(call: ServiceCall, reservation_time: str | None) -> None:
+        d = call.data
+        await _coordinator(hass, call).async_cook(
+            d["favorite_no"],
+            reservation_time=reservation_time,
+            registration=d.get("registration", True),
+            rice_type_id=d.get("rice_type_id"),
+            how_to_cook_id=d.get("how_to_cook_id"),
+            volume=d.get("volume"),
+            water_volume=d.get("water_volume"),
         )
-        await c.async_request_refresh()
 
     async def cook_reservation(call: ServiceCall) -> None:
-        await _cook(call, immediate=False)
+        await _cook(call, call.data["reservation_time"].strftime("%H:%M"))
 
     async def cook_now(call: ServiceCall) -> None:
         """立即炊饭：会真的开始煮饭，仅供用户明确需要时调用。"""
-        await _cook(call, immediate=True)
+        await _cook(call, None)
 
     async def cancel_reservation(call: ServiceCall) -> None:
         c = _coordinator(hass, call)
@@ -186,7 +160,7 @@ def _register_services(hass: HomeAssistant) -> None:
         await c.async_request_refresh()
 
     hass.services.async_register(DOMAIN, "cook_reservation", cook_reservation,
-                                 schema=vol.Schema({**_COOK_SCHEMA, **_TARGET_SCHEMA, vol.Required("reservation_time"): cv.string}))
+                                 schema=vol.Schema({**_COOK_SCHEMA, **_TARGET_SCHEMA, vol.Required("reservation_time"): cv.time}))
     hass.services.async_register(DOMAIN, "cook_now", cook_now, schema=vol.Schema({**_COOK_SCHEMA, **_TARGET_SCHEMA}))
     hass.services.async_register(DOMAIN, "cancel_reservation", cancel_reservation,
                                  schema=vol.Schema(_TARGET_SCHEMA))
